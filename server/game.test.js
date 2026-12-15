@@ -2,6 +2,7 @@
 import assert from 'node:assert';
 import * as game from './game.js';
 import { CHALLENGES, challengeMinPlayers, validatePrompt } from './content.js';
+import { safeHandler } from './safeHandler.js';
 import EN from './content/en.js';
 import DE from './content/de.js';
 import ES from './content/es.js';
@@ -381,6 +382,23 @@ function room4(mode = 'chill') {
   assert.equal(validatePrompt('who would be the rapist of the group', clean).error, 'offensive', 'rape stem blocked');
   assert.equal(validatePrompt('who says f.u.c.k the most', clean).error, 'offensive', 'punctuation evasion blocked');
   assert.ok(!validatePrompt('who is most likely to travel the world', clean).error, 'clean prompt passes');
+}
+
+{
+  // DoS: a null/undefined/garbage payload must not throw out of a socket handler
+  // (destructuring null crashed the whole process before this guard).
+  let seen;
+  const h = safeHandler('createRoom', (data) => { seen = data; const { name } = data; return name; });
+  assert.doesNotThrow(() => h(null), 'null payload is contained');
+  assert.deepEqual(seen, {}, 'null payload is normalized to {}');
+  assert.doesNotThrow(() => h(undefined), 'missing payload is contained');
+  // Any throw inside a handler is contained, not propagated to the process.
+  const boom = safeHandler('x', () => { throw new Error('boom'); });
+  assert.doesNotThrow(() => boom({}), 'handler throw is contained');
+  // A valid payload still reaches the handler untouched.
+  let got;
+  safeHandler('y', (d) => { got = d; })({ a: 1 });
+  assert.deepEqual(got, { a: 1 }, 'valid payload passes through');
 }
 
 console.log('ok — all game checks passed');
