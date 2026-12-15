@@ -248,7 +248,7 @@ function FlipChallenge({ challenge, flipped, setFlipped, sober }) {
 function Toast({ t }) {
   const T = useT();
   return (
-    <div className="toast">
+    <div className="toast" role="alert" aria-live="assertive">
       <strong>{T('toastRevenge', { from: t.fromName, to: t.toName })}</strong>
       <span>{t.challenge}</span>
     </div>
@@ -327,7 +327,7 @@ function Home({ setError, error, lang, setLang }) {
         )}
       </div>
 
-      {error && <p className="error">{T('err.' + error)}</p>}
+      {error && <p className="error" role="alert">{T('err.' + error)}</p>}
       <p className="fine">{T('fine18')}</p>
       <Footer onOpen={setLegal} />
       {legal && <LegalModal doc={legal} onClose={() => setLegal(null)} />}
@@ -381,7 +381,7 @@ function Lobby({ state, me, isHost, leave }) {
       <div className="players">
         {state.players.map((p, i) => (
           <div key={p.id} style={{ '--i': i }} className={'chip' + (p.connected ? '' : ' off')}>
-            {p.name}{p.id === state.hostId ? ' 👑' : ''}{state.needsConsent && p.consented ? ' ✅' : ''}
+            {p.name}{p.id === state.hostId ? ' 👑' : ''}{state.needsConsent && p.consented ? ' ✅' : ''}{p.connected ? '' : ' 💤'}
           </div>
         ))}
       </div>
@@ -460,7 +460,7 @@ function AddQuestion({ you }) {
             onChange={(e) => { setText(e.target.value); setErr(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && text.trim().length >= 6) submit(); }}
             placeholder={T('addQPlaceholder')} />
-          {err && <p className="addq-err">{T('addQErr.' + err)}</p>}
+          {err && <p className="addq-err" role="alert">{T('addQErr.' + err)}</p>}
           <button className="btn ghost" disabled={text.trim().length < 6} onClick={submit}>{T('addQSubmit')}</button>
         </>
       )}
@@ -587,7 +587,7 @@ function DuelReveal({ state, me, isHost, leave }) {
 
       {isHost ? (
         <div className="row">
-          <button className="btn ghost" onClick={() => socket.emit('end')}>{T('endGame')}</button>
+          <button className="btn ghost" onClick={() => { if (window.confirm(T('endGame') + '?')) socket.emit('end'); }}>{T('endGame')}</button>
           {r.round >= (state.totalRounds || 0)
             ? <button className="btn primary" onClick={() => socket.emit('end')}>{T('seeResults')}</button>
             : <button className="btn primary" onClick={() => socket.emit('next')}>{T('nextRound')}</button>}
@@ -721,7 +721,7 @@ function Reveal({ state, me, isHost, leave }) {
 
       {isHost ? (
         <div className="row">
-          <button className="btn ghost" onClick={() => socket.emit('end')}>{T('endGame')}</button>
+          <button className="btn ghost" onClick={() => { if (window.confirm(T('endGame') + '?')) socket.emit('end'); }}>{T('endGame')}</button>
           {r.round >= (state.totalRounds || 0)
             ? <button className="btn primary" onClick={() => socket.emit('end')}>{T('seeResults')}</button>
             : <button className="btn primary" onClick={() => socket.emit('next')}>{T('nextRound')}</button>}
