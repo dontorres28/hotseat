@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import express from 'express';
 import { Server } from 'socket.io';
 import { MODES, isLang } from './content.js';
+import { safeHandler } from './safeHandler.js';
 import * as game from './game.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,10 @@ io.on('connection', (socket) => {
   // Track what this socket is bound to, so disconnect can clean up.
   let bound = null; // { code, playerId }
 
+  // Register a payload handler safely (see safeHandler): a null/garbage payload or
+  // any throw is contained, so one malformed packet can't crash the single process.
+  const on = (event, fn) => socket.on(event, safeHandler(event, fn));
+
   const join = (room, player) => {
     bound = { code: room.code, playerId: player.id };
     player.socketId = socket.id;
@@ -58,7 +63,7 @@ io.on('connection', (socket) => {
     bound = null;
   };
 
-  socket.on('createRoom', ({ name, mode, lang }, ack) => {
+  on('createRoom', ({ name, mode, lang }, ack) => {
     if (!MODES.includes(mode)) mode = 'chill';
     if (!isLang(lang)) lang = 'en';
     releaseCurrent();
@@ -69,7 +74,7 @@ io.on('connection', (socket) => {
     join(room, player);
   });
 
-  socket.on('joinRoom', ({ code, name }, ack) => {
+  on('joinRoom', ({ code, name }, ack) => {
     const room = game.getRoom(code);
     if (!room) return ack?.({ ok: false, error: 'no_room' });
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'started' });
@@ -81,7 +86,7 @@ io.on('connection', (socket) => {
   });
 
   // Reconnect / rejoin after a refresh. Requires the private token (F1).
-  socket.on('resume', ({ code, playerId, token }, ack) => {
+  on('resume', ({ code, playerId, token }, ack) => {
     const room = game.getRoom(code);
     const player = room?.players.get(playerId);
     if (!room || !player || !game.resumeOk(room, playerId, token)) return ack?.({ ok: false });
@@ -116,7 +121,7 @@ io.on('connection', (socket) => {
   }));
 
   // Host picks packs in the lobby. unlockPack is a stubbed purchase — see game.js.
-  const packAction = (name, fn) => socket.on(name, ({ packId }) => {
+  const packAction = (name, fn) => on(name, ({ packId }) => {
     if (!bound) return;
     const room = game.getRoom(bound.code);
     if (!room || room.hostId !== bound.playerId || room.phase !== 'lobby') return;
@@ -124,7 +129,7 @@ io.on('connection', (socket) => {
   });
   packAction('togglePack', game.togglePack);
 
-  socket.on('setMax', ({ max }) => {
+  on('setMax', ({ max }) => {
     if (!bound) return;
     const room = game.getRoom(bound.code);
     if (!room || room.hostId !== bound.playerId || room.phase !== 'lobby') return;
@@ -132,7 +137,7 @@ io.on('connection', (socket) => {
   });
 
   // A player writes their one custom question in the lobby.
-  socket.on('addPrompt', ({ text }, ack) => {
+  on('addPrompt', ({ text }, ack) => {
     if (!bound) return ack?.({ ok: false });
     const room = game.getRoom(bound.code);
     if (!room) return ack?.({ ok: false, error: 'no_room' });
@@ -141,14 +146,14 @@ io.on('connection', (socket) => {
     ack?.(res.ok ? { ok: true } : { ok: false, error: res.error });
   });
 
-  socket.on('setRounds', ({ rounds }) => {
+  on('setRounds', ({ rounds }) => {
     if (!bound) return;
     const room = game.getRoom(bound.code);
     if (!room || room.hostId !== bound.playerId || room.phase !== 'lobby') return;
     game.setRounds(room, rounds); broadcast(room);
   });
 
-  socket.on('submit', ({ voteFor, predict }) => {
+  on('submit', ({ voteFor, predict }) => {
     if (!bound) return;
     const room = game.getRoom(bound.code);
     if (!room || room.phase !== 'prompt') return;
@@ -161,7 +166,7 @@ io.on('connection', (socket) => {
   socket.on('next', hostAction((room) => { game.dealPrompt(room); sendSecrets(room); }));
   socket.on('end', hostAction((room) => io.to(room.code).emit('recap', game.recap(room))));
 
-  socket.on('spendToken', ({ targetId }) => {
+  on('spendToken', ({ targetId }) => {
     if (!bound) return;
     const room = game.getRoom(bound.code);
     if (!room) return;
