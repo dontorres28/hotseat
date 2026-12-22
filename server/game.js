@@ -3,7 +3,7 @@
 // ponytail: in-memory single-process store; move rooms to Redis only if you run
 // more than one server instance.
 
-import { promptsForMode, shuffled, CONSENT_MODES, packExists, packPrompts, packCatalog as catalogFor, wildcardList, challengeEntries, dareEntries, duoEntries, awards as awardStrings, topicsList, validatePrompt } from './content.js';
+import { promptsForMode, shuffled, CONSENT_MODES, packExists, packPrompts, packCatalog as catalogFor, challengeEntries, dareEntries, duoEntries, awards as awardStrings, topicsList, validatePrompt } from './content.js';
 
 export function randomDare(room) {
   const n = room ? connectedCount(room) : 20;
@@ -71,7 +71,6 @@ export function createRoom(mode, lang = 'en') {
     totalRounds: 10, // host-chosen game length (3-20)
     enabledPacks: new Set(), // packs switched on for this room
     prompt: null,
-    wildcard: null,
     submissions: new Map(), // playerId -> { voteFor, predict }
     usedChallenges: new Set(),
     lastReveal: null,
@@ -127,8 +126,6 @@ export function addPlayer(room, name, { host = false } = {}) {
     timesInHotSeat: 0,
     correctPredictions: 0,
     sips: 0,
-    tokens: 0,       // revenge tokens
-    traitorWins: 0,  // rounds pulled off as the Traitor
     topic: pickTopic(room.lang), // seed for the player's own question
     customPrompt: null,
   };
@@ -207,31 +204,19 @@ export function dealPrompt(room) {
   room.submissions = new Map();
   const active = activePlayers(room);
   if (room.mode === 'duel') {
-    // Two players face off; no wildcard, no traitor.
+    // Two players face off.
     const two = shuffled(active).slice(0, 2).map((p) => p.id);
     room.pair = two.length === 2 ? two : null;
     // The audience judges the duel. 3 players -> 1 judge, 4 -> 2 judges.
     // With only 2 players there's no audience, so the two decide between them.
     const audience = active.filter((p) => !two.includes(p.id)).map((p) => p.id);
     room.voters = audience.length ? audience : two;
-    room.wildcard = null;
-    room.traitorId = null;
   } else {
     room.pair = null;
     room.voters = active.map((p) => p.id);
-    // Chaos mode (or a 1-in-5 roll) can flip a wildcard rule.
-    const roll = room.mode === 'chaos' ? Math.random() < 0.4 : Math.random() < 0.12;
-    const wilds = wildcardList(room.lang);
-    room.wildcard = roll ? wilds[Math.floor(Math.random() * wilds.length)] : null;
-    // The Traitor: one random player is secretly told to vote against the crowd.
-    room.traitorId = active.length >= 3 ? active[Math.floor(Math.random() * active.length)].id : null;
   }
   room.phase = 'prompt';
   room.lastReveal = null;
-}
-
-export function traitorId(room) {
-  return room.traitorId || null;
 }
 
 export function submit(room, playerId, voteFor, predict) {
@@ -330,55 +315,24 @@ export function reveal(room) {
   for (const { voteFor } of room.submissions.values()) {
     counts.set(voteFor, (counts.get(voteFor) || 0) + 1);
   }
-  const wc = room.wildcard?.id;
-
-  // Hot seat target: most-picked normally, least-picked under MINORITY.
+  // Hot seat target: the most-picked player (random tie-break).
   const entries = [...counts.entries()];
-  const pickMinority = wc === 'minority';
-  let best = pickMinority ? Infinity : -1;
-  for (const [, n] of entries) {
-    if (pickMinority ? n < best : n > best) best = n;
-  }
+  let best = -1;
+  for (const [, n] of entries) if (n > best) best = n;
   const tied = entries.filter(([, n]) => n === best).map(([id]) => id);
   const targetId = tied[Math.floor(Math.random() * tied.length)];
   const target = room.players.get(targetId);
   if (target) target.timesInHotSeat += 1;
 
-  // Most-picked player (for the revenge token) — the hot seat normally, but a
-  // distinct person under the MINORITY rule.
-  const maxVotes = Math.max(...entries.map(([, n]) => n));
-  const topTied = entries.filter(([, n]) => n === maxVotes).map(([id]) => id);
-  const mostPickedId = topTied[Math.floor(Math.random() * topTied.length)];
-
-  // The Traitor pulled it off if they voted AGAINST the crowd (not the hot seat).
-  const tId = room.traitorId;
-  const tSub = tId ? room.submissions.get(tId) : null;
-  const traitorWon = !!(tId && tSub && tSub.voteFor !== targetId);
-
-  const doubled = wc === 'double';
-  const reversed = wc === 'reverse';
-
   const results = players.map((p) => {
     const sub = room.submissions.get(p.id);
     const readRight = sub && sub.predict === targetId; // did they read the room?
     if (readRight) p.correctPredictions += 1;
-    let drinks;
-    if (p.id === tId) {
-      drinks = !traitorWon; // the Traitor is judged on the mission, not the read
-    } else {
-      // Who drinks: wrong readers normally; under REVERSE the right readers drink.
-      drinks = reversed ? !!readRight : !readRight;
-    }
+    // Wrong readers drink. (Right readers are safe.)
     let sips = 0;
-    if (drinks) { sips = doubled && p.id !== tId ? 2 : 1; p.sips += sips; }
+    if (!readRight) { sips = 1; p.sips += 1; }
     return { id: p.id, name: p.name, predict: sub?.predict ?? null, readRight: !!readRight, sips };
   });
-
-  // Revenge token: the most-picked player earns one to spend later.
-  const mostPicked = room.players.get(mostPickedId);
-  if (mostPicked) mostPicked.tokens += 1;
-  // Traitor reward: a win is a token too.
-  if (traitorWon) { const t = room.players.get(tId); if (t) { t.tokens += 1; t.traitorWins += 1; } }
 
   // The hot seat always takes the heat, with a challenge. Sometimes (3+ players)
   // the challenge pulls in a random second player, who drinks too.
@@ -396,22 +350,11 @@ export function reveal(room) {
   }
   if (target) target.sips += 1;
 
-  // The Exposed Card: once a game (from round 3+), reveal who voted for whom.
-  let exposed = null;
-  if (!room.exposedUsed && room.round >= 3 && Math.random() < 0.3) {
-    room.exposedUsed = true;
-    exposed = [...room.submissions.entries()].map(([voter, s]) => ({
-      voter: room.players.get(voter)?.name,
-      target: room.players.get(s.voteFor)?.name,
-    }));
-  }
-
   room.phase = 'reveal';
   room.lastReveal = {
     prompt: room.prompt,
-    wildcard: room.wildcard,
     round: room.round,
-    // Vote *counts* only — individual votes stay secret unless it's an Exposed round.
+    // Vote *counts* only — individual votes stay secret.
     breakdown: entries
       .map(([id, n]) => ({ name: room.players.get(id)?.name, votes: n }))
       .sort((a, b) => b.votes - a.votes),
@@ -421,21 +364,8 @@ export function reveal(room) {
     partnerId,
     partnerName: partnerId ? room.players.get(partnerId)?.name : null,
     results,
-    revengeTo: mostPicked?.name,
-    traitor: tId ? { name: room.players.get(tId)?.name, won: traitorWon } : null,
-    exposed,
   };
   return room.lastReveal;
-}
-
-// Spend a revenge token to hand someone a challenge. Returns the payload to
-// broadcast, or null if the move isn't allowed.
-export function spendToken(room, playerId, targetId) {
-  const from = room.players.get(playerId);
-  const to = room.players.get(targetId);
-  if (!from || !to || from.tokens <= 0 || targetId === playerId) return null;
-  from.tokens -= 1;
-  return { fromName: from.name, toName: to.name, challenge: drawChallenge(room) };
 }
 
 export function recap(room) {
@@ -445,7 +375,7 @@ export function recap(room) {
     const max = Math.max(0, ...players.map((p) => p[key]));
     return max > 0 ? players.filter((p) => p[key] === max).map((p) => p.name) : [];
   };
-  const duel = room.mode === 'duel'; // no predictions or traitor in duel
+  const duel = room.mode === 'duel'; // no predictions in duel
   const A = awardStrings(room.lang);
   return {
     rounds: room.round,
@@ -454,7 +384,6 @@ export function recap(room) {
       { title: A.mostRoasted.title, emoji: '🔥', winners: award('timesInHotSeat'), stat: A.mostRoasted.stat },
       ...(duel ? [] : [
         { title: A.mindReader.title, emoji: '🔮', winners: award('correctPredictions'), stat: A.mindReader.stat },
-        { title: A.traitor.title, emoji: '😈', winners: award('traitorWins'), stat: A.traitor.stat },
       ]),
       { title: A.tank.title, emoji: '🍺', winners: award('sips'), stat: A.tank.stat },
     ],
@@ -478,11 +407,10 @@ export function snapshot(room) {
     totalRounds: room.totalRounds,
     packs: packCatalog(room),
     players: [...room.players.values()].map((p) => ({
-      id: p.id, name: p.name, connected: p.connected, consented: p.consented, tokens: p.tokens,
+      id: p.id, name: p.name, connected: p.connected, consented: p.consented,
       topic: p.topic, addedPrompt: !!p.customPrompt,
     })),
     prompt: room.phase === 'prompt' ? room.prompt : null,
-    wildcard: room.phase === 'prompt' ? room.wildcard : null,
     duel: room.mode === 'duel',
     pair: (room.phase === 'prompt' && room.pair)
       ? room.pair.map((id) => ({ id, name: room.players.get(id)?.name }))

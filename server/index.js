@@ -28,14 +28,6 @@ function broadcast(room) {
   io.to(room.code).emit('state', game.snapshot(room));
 }
 
-// Tell each player, privately, whether they're the Traitor this round.
-function sendSecrets(room) {
-  const tId = game.traitorId(room);
-  for (const p of room.players.values()) {
-    if (p.connected && p.socketId) io.to(p.socketId).emit('secret', { role: p.id === tId ? 'traitor' : 'crew' });
-  }
-}
-
 io.on('connection', (socket) => {
   // Track what this socket is bound to, so disconnect can clean up.
   let bound = null; // { code, playerId }
@@ -95,8 +87,6 @@ io.on('connection', (socket) => {
     if (room.emptyTimer) { clearTimeout(room.emptyTimer); room.emptyTimer = null; }
     ack?.({ ok: true });
     join(room, player);
-    // Restore the Traitor secret if a round is live.
-    if (room.phase === 'prompt') io.to(socket.id).emit('secret', { role: player.id === game.traitorId(room) ? 'traitor' : 'crew' });
   });
 
   const hostAction = (fn) => () => {
@@ -118,7 +108,6 @@ io.on('connection', (socket) => {
     if (!game.allConsented(room) || !game.enoughPlayers(room)) return;
     game.buildDeck(room); // fold in any unlocked + enabled packs
     game.dealPrompt(room);
-    sendSecrets(room);
   }));
 
   // Host picks packs in the lobby. unlockPack is a stubbed purchase — see game.js.
@@ -164,16 +153,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('revealNow', hostAction((room) => { if (room.phase === 'prompt') game.reveal(room); }));
-  socket.on('next', hostAction((room) => { game.dealPrompt(room); sendSecrets(room); }));
+  socket.on('next', hostAction((room) => { game.dealPrompt(room); }));
   socket.on('end', hostAction((room) => io.to(room.code).emit('recap', game.recap(room))));
-
-  on('spendToken', ({ targetId }) => {
-    if (!bound) return;
-    const room = game.getRoom(bound.code);
-    if (!room) return;
-    const res = game.spendToken(room, bound.playerId, targetId);
-    if (res) { io.to(room.code).emit('revenge', res); broadcast(room); }
-  });
 
   // Personal "not drinking? swap for a dare" — returns a non-drinking dare.
   socket.on('swapDare', (_data, ack) => ack?.(game.randomDare(bound && game.getRoom(bound.code))));
