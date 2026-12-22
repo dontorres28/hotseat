@@ -249,7 +249,7 @@ function room4(mode = 'chill') {
 {
   const { r, a, b, c, d } = room4('duel');
   game.dealPrompt(r);
-  r.pair = [a.id, b.id]; // force the matchup
+  r.pair = [a.id, b.id]; r.voters = [a.id, b.id, c.id, d.id]; // force the matchup + who votes
   game.submit(r, a.id, a.id);
   game.submit(r, b.id, a.id);
   game.submit(r, c.id, a.id);
@@ -260,7 +260,7 @@ function room4(mode = 'chill') {
   assert.equal(rev.results.find((x) => x.name === 'Ana').sips, 1, 'called-out drinks');
   assert.equal(rev.results.find((x) => x.name === 'Cy').sips, 0, 'non-pair voters are safe');
   // Tie -> both drink.
-  game.dealPrompt(r); r.pair = [a.id, b.id];
+  game.dealPrompt(r); r.pair = [a.id, b.id]; r.voters = [a.id, b.id, c.id, d.id];
   game.submit(r, a.id, a.id); game.submit(r, b.id, b.id);
   game.submit(r, c.id, a.id); game.submit(r, d.id, b.id); // 2-2
   const rev2 = game.reveal(r);
@@ -399,6 +399,29 @@ function room4(mode = 'chill') {
   let got;
   safeHandler('y', (d) => { got = d; })({ a: 1 });
   assert.deepEqual(got, { a: 1 }, 'valid payload passes through');
+}
+
+{
+  // Host must survive a transient disconnect: whoever created the room gets the
+  // crown back on reconnect, instead of it moving for good (which silently broke
+  // Start/Next/End for the real host).
+  const r = game.createRoom('chill');
+  const a = game.addPlayer(r, 'A', { host: true });
+  const b = game.addPlayer(r, 'B');
+  game.addPlayer(r, 'C'); game.addPlayer(r, 'D');
+  assert.equal(r.hostId, a.id, 'creator starts as host');
+
+  game.removePlayer(r, a.id);               // host's socket blips
+  assert.equal(r.hostId, b.id, 'host hands off so play never stalls');
+
+  game.reclaimHost(r, a.id);                // host reconnects (resume)
+  assert.equal(r.hostId, a.id, 'reconnecting host reclaims the crown');
+  assert.ok(!r.droppedHostId, 'reclaim clears the dropped-host marker');
+
+  // A non-host blip never touches the crown, and never lets them steal it.
+  game.removePlayer(r, b.id);
+  game.reclaimHost(r, b.id);
+  assert.equal(r.hostId, a.id, 'a non-host reconnect does not grab host');
 }
 
 console.log('ok — all game checks passed');

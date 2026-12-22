@@ -141,15 +141,24 @@ export function addPlayer(room, name, { host = false } = {}) {
 export function removePlayer(room, playerId) {
   const p = room.players.get(playerId);
   if (p) p.connected = false;
-  // Hand host off to any still-connected player.
+  // Hand host off to a still-connected player so play never stalls — but remember
+  // who dropped, so if they were just disconnecting (blip, phone lock, tab switch)
+  // and reconnect, they reclaim the crown instead of losing their room for good.
   if (room.hostId === playerId) {
     const next = [...room.players.values()].find((x) => x.connected && x.id !== playerId);
-    room.hostId = next ? next.id : room.hostId;
+    if (next) { room.droppedHostId = playerId; room.hostId = next.id; }
   }
   // If everyone is gone, schedule cleanup.
   if (![...room.players.values()].some((x) => x.connected)) {
     room.emptyTimer = setTimeout(() => rooms.delete(room.code), EMPTY_GRACE_MS);
   }
+}
+
+// A host that merely dropped reclaims the crown on reconnect, so a transient
+// disconnect can't permanently change who owns the room (which also silently
+// broke Start/Next/End for the real host, since those are host-gated).
+export function reclaimHost(room, playerId) {
+  if (room.droppedHostId === playerId) { room.hostId = playerId; room.droppedHostId = null; }
 }
 
 export function allConsented(room) {
