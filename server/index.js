@@ -91,6 +91,7 @@ io.on('connection', (socket) => {
     const player = room?.players.get(playerId);
     if (!room || !player || !game.resumeOk(room, playerId, token)) return ack?.({ ok: false });
     player.connected = true;
+    game.reclaimHost(room, playerId); // a host that only blipped gets its room back
     if (room.emptyTimer) { clearTimeout(room.emptyTimer); room.emptyTimer = null; }
     ack?.({ ok: true });
     join(room, player);
