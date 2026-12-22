@@ -62,8 +62,6 @@ export default function App() {
   const [state, setState] = useState(null);
   const [recap, setRecap] = useState(null);
   const [error, setError] = useState('');
-  const [secret, setSecret] = useState(null); // 'traitor' | 'crew' | null
-  const [toast, setToast] = useState(null);
   const [lang, setLang] = useState(() => { try { return localStorage.getItem(LS_LANG) || 'en'; } catch { return 'en'; } });
   const [ageOk, setAgeOk] = useState(() => { try { return localStorage.getItem(LS_AGE) === '1'; } catch { return false; } });
   const confirmAge = () => { try { localStorage.setItem(LS_AGE, '1'); } catch { /* ignore */ } setAgeOk(true); };
@@ -77,11 +75,8 @@ export default function App() {
     socket.on('state', (s) => {
       setState(s);
       if (s.phase !== 'recap') setRecap(null);
-      if (s.phase !== 'prompt') setSecret(null); // secret role only lives during a round
     });
     socket.on('recap', (r) => setRecap(r));
-    socket.on('secret', ({ role }) => setSecret(role));
-    socket.on('revenge', (r) => { setToast(r); setTimeout(() => setToast(null), 4500); });
     const resume = () => {
       try {
         const saved = JSON.parse(localStorage.getItem(LS) || 'null');
@@ -97,7 +92,7 @@ export default function App() {
   const leave = () => {
     socket.emit('leaveRoom');
     localStorage.removeItem(LS);
-    setMe(null); setState(null); setRecap(null); setSecret(null);
+    setMe(null); setState(null); setRecap(null);
   };
 
   // The room's language wins once you're in one; otherwise your local pick.
@@ -113,12 +108,12 @@ export default function App() {
     else if (state.phase === 'lobby') screen = <Lobby state={state} me={me} isHost={isHost} leave={leave} />;
     else if (state.phase === 'prompt') screen = state.duel
       ? <DuelRound state={state} me={me} isHost={isHost} leave={leave} />
-      : <Round state={state} me={me} isHost={isHost} secret={secret} leave={leave} />;
+      : <Round state={state} me={me} isHost={isHost} leave={leave} />;
     else if (state.phase === 'reveal') screen = state.reveal?.duel
       ? <DuelReveal state={state} me={me} isHost={isHost} leave={leave} />
       : <Reveal state={state} me={me} isHost={isHost} leave={leave} />;
     else screen = <Wordmark />;
-    content = <>{screen}{toast && <Toast t={toast} />}</>;
+    content = screen;
   }
 
   return (
@@ -242,16 +237,6 @@ function FlipChallenge({ challenge, flipped, setFlipped, sober }) {
       <div className="flip-reveal">{challenge}</div>
       {!sober && <DareSwap />}
     </>
-  );
-}
-
-function Toast({ t }) {
-  const T = useT();
-  return (
-    <div className="toast" role="alert" aria-live="assertive">
-      <strong>{T('toastRevenge', { from: t.fromName, to: t.toName })}</strong>
-      <span>{t.challenge}</span>
-    </div>
   );
 }
 
@@ -599,7 +584,7 @@ function DuelReveal({ state, me, isHost, leave }) {
   );
 }
 
-function Round({ state, me, isHost, secret, leave }) {
+function Round({ state, me, isHost, leave }) {
   const T = useT();
   const [vote, setVote] = useState(null);
   const [predict, setPredict] = useState(null);
@@ -626,14 +611,13 @@ function Round({ state, me, isHost, secret, leave }) {
   return (
     <div className="screen">
       <GameBar mode={state.mode} round={state.round} totalRounds={state.totalRounds} leave={leave} />
-      {state.wildcard && <div className="wild-banner">⚡ {state.wildcard.label}</div>}
-      {secret === 'traitor' && <div className="traitor-banner">{T('traitorBanner')}</div>}
       <h2 className="prompt">{state.prompt}</h2>
 
       <p className="label">{T('whoFits')} <span className="muted">{T('notYou')}</span></p>
       <PickGrid players={players.filter((p) => p.id !== me)} value={vote} onPick={setVote} accent="red" />
 
       <p className="label">{T('whoGroup')}</p>
+      <p className="step-hint">{T('groupHint')}</p>
       <PickGrid players={players} value={predict} onPick={setPredict} accent="cream" />
 
       <button className="btn primary" disabled={!vote || !predict} onClick={send}>{T('lockIn')}</button>
@@ -656,14 +640,9 @@ function PickGrid({ players, value, onPick, accent }) {
 function Reveal({ state, me, isHost, leave }) {
   const T = useT();
   const r = state.reveal;
-  const [picking, setPicking] = useState(false);
   const mine = r.results.find((x) => x.id === me);
   const youAreHotSeat = r.targetId === me;
   const maxVotes = Math.max(1, ...r.breakdown.map((b) => b.votes));
-  const meP = state.players.find((p) => p.id === me);
-  const myTokens = meP?.tokens || 0;
-
-  const spend = (targetId) => { socket.emit('spendToken', { targetId }); setPicking(false); };
 
   return (
     <div className="screen">
@@ -688,36 +667,6 @@ function Reveal({ state, me, isHost, leave }) {
           </div>
         ))}
       </div>
-
-      {r.traitor && (
-        <div className={'traitor-reveal ' + (r.traitor.won ? 'won' : 'caught')}>
-          {T(r.traitor.won ? 'traitorWon' : 'traitorBusted', { name: r.traitor.name })}
-        </div>
-      )}
-
-      {r.exposed && (
-        <div className="exposed">
-          <div className="exposed-head">{T('exposedHead')}</div>
-          <p className="muted">{T('exposedSub')}</p>
-          {r.exposed.map((e, i) => (
-            <div key={i} className="exposed-row"><span>{e.voter}</span><span className="arrow">→</span><strong>{e.target}</strong></div>
-          ))}
-        </div>
-      )}
-
-      {r.revengeTo === meP?.name && <p className="earned">{T('earnedToken')}</p>}
-
-      {myTokens > 0 && (
-        picking ? (
-          <div className="spend">
-            <p className="label">{T('handChallenge')}</p>
-            <PickGrid players={state.players.filter((p) => p.id !== me)} value={null} onPick={spend} accent="red" />
-            <button className="btn ghost" onClick={() => setPicking(false)}>{T('cancel')}</button>
-          </div>
-        ) : (
-          <button className="btn ghost" onClick={() => setPicking(true)}>{T('spendToken', { n: myTokens })}</button>
-        )
-      )}
 
       {isHost ? (
         <div className="row">
