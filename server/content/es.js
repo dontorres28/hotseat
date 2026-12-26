@@ -67,15 +67,9 @@ export default {
       "¿Quién es más probable que finja?",
     ],
   },
-  wildcards: [
-    "GANA LA MINORÍA: la persona menos votada queda en el Hot Seat.",
-    "DOBLE O NADA: quien falla el pronóstico toma doble.",
-    "AL REVÉS: esta ronda, fallar el pronóstico es lo seguro.",
-  ],
   awards: {
     mostRoasted: { title: "El más quemado", stat: "veces en el Hot Seat" },
     mindReader: { title: "Mejor lector de mentes", stat: "veces que leíste al grupo" },
-    traitor: { title: "El mayor traidor", stat: "misiones de traidor cumplidas" },
     tank: { title: "El tanque", stat: "tragos tomados" },
   },
   packs: {

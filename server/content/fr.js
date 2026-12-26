@@ -67,15 +67,9 @@ export default {
       "Qui est le plus susceptible de simuler ?",
     ],
   },
-  wildcards: [
-    "LA MINORITÉ GAGNE : la personne la moins votée est sur le Hot Seat.",
-    "DOUBLE PEINE : qui se trompe de pronostic boit double.",
-    "INVERSÉ : ce tour-ci, se tromper de pronostic est la bonne option.",
-  ],
   awards: {
     mostRoasted: { title: "Le plus grillé", stat: "fois sur le Hot Seat" },
     mindReader: { title: "Meilleur lecteur de pensées", stat: "fois où tu as lu le groupe" },
-    traitor: { title: "Le plus grand traître", stat: "missions de traître réussies" },
     tank: { title: "L'éponge", stat: "gorgées bues" },
   },
   packs: {
