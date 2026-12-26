@@ -67,15 +67,9 @@ export default {
       "Chi è più probabile che finga?",
     ],
   },
-  wildcards: [
-    "VINCE LA MINORANZA: chi è stato votato di meno finisce sul Hot Seat.",
-    "DOPPIA PENA: chi sbaglia il pronostico beve doppio.",
-    "AL CONTRARIO: in questo round, sbagliare il pronostico è la scelta sicura.",
-  ],
   awards: {
     mostRoasted: { title: "Il più preso in giro", stat: "volte sul Hot Seat" },
     mindReader: { title: "Miglior lettore del pensiero", stat: "volte che hai letto il gruppo" },
-    traitor: { title: "Il più grande traditore", stat: "missioni da traditore riuscite" },
     tank: { title: "La spugna", stat: "sorsi bevuti" },
   },
   packs: {

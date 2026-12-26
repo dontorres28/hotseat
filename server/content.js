@@ -1,6 +1,6 @@
 // Content aggregator. Each language lives in content/<lang>.js (index-aligned
 // arrays); here we resolve by the room's language and keep language-neutral
-// metadata (challenge min-players, pack ids/emojis, wildcard ids).
+// metadata (challenge min-players, pack ids/emojis).
 import EN from './content/en.js';
 import DE from './content/de.js';
 import ES from './content/es.js';
@@ -24,7 +24,7 @@ const DARE_MIN = EN.dares.map(challengeMinPlayers);
 export const CHALLENGES = EN.challenges;
 export const DARES = EN.dares;
 
-// Language-neutral pack + wildcard metadata.
+// Language-neutral pack metadata.
 const PACK_META = [
   { id: 'college', emoji: '🎓' },
   { id: 'work', emoji: '💼' },
@@ -36,8 +36,6 @@ const PACK_META = [
   { id: 'sports', emoji: '🏆' },
   { id: 'fashion', emoji: '👗' },
 ];
-const WILDCARD_IDS = ['minority', 'double', 'reverse'];
-
 export function packExists(id) { return PACK_META.some((p) => p.id === id); }
 
 export function promptsForMode(mode, lang) {
@@ -59,10 +57,6 @@ export function packCatalog(enabled, lang) {
     blurb: packs[m.id]?.blurb ?? '',
     enabled: enabled.has(m.id),
   }));
-}
-
-export function wildcardList(lang) {
-  return L(lang).wildcards.map((label, i) => ({ id: WILDCARD_IDS[i], label }));
 }
 
 export function challengeEntries(lang) {

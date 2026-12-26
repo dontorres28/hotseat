@@ -67,15 +67,9 @@ export default {
       "Who's most likely to fake it?",
     ],
   },
-  wildcards: [
-    "MINORITY WINS: the least-picked person is in the Hot Seat.",
-    "DOUBLE TROUBLE: everyone who guesses wrong takes double.",
-    "REVERSE: a wrong prediction is the safe one this round.",
-  ],
   awards: {
     mostRoasted: { title: "Most Roasted", stat: "times in the Hot Seat" },
     mindReader: { title: "Best Mind Reader", stat: "rooms read right" },
-    traitor: { title: "Biggest Traitor", stat: "traitor missions pulled off" },
     tank: { title: "The Tank", stat: "sips taken" },
   },
   packs: {

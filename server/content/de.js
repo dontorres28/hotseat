@@ -67,15 +67,9 @@ export default {
       "Wer tut am ehesten nur so?",
     ],
   },
-  wildcards: [
-    "MINDERHEIT GEWINNT: Wer am wenigsten gewählt wurde, sitzt im Hot Seat.",
-    "DOPPELT HÄLT BESSER: Wer falsch tippt, trinkt doppelt.",
-    "UMKEHR: Diese Runde ist ein falscher Tipp der sichere.",
-  ],
   awards: {
     mostRoasted: { title: "Am meisten durch den Kakao gezogen", stat: "Mal im Hot Seat" },
     mindReader: { title: "Bester Gedankenleser", stat: "Räume richtig gelesen" },
-    traitor: { title: "Grösster Verräter", stat: "Verräter-Missionen geschafft" },
     tank: { title: "Die Trinkmaschine", stat: "Schlucke getrunken" },
   },
   packs: {

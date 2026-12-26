@@ -15,7 +15,6 @@ for (const [lang, T] of [['de', DE], ['es', ES], ['fr', FR], ['it', IT]]) {
   assert.equal(EN.dares.length, T.dares.length, `${lang} dare counts aligned`);
   assert.equal(EN.topics.length, T.topics.length, `${lang} topic counts aligned`);
   assert.equal(EN.duos.length, T.duos.length, `${lang} duo counts aligned`);
-  assert.equal(EN.wildcards.length, T.wildcards.length, `${lang} wildcard counts aligned`);
   for (const m of ['chill', 'roast', 'spicy']) {
     assert.equal(EN.prompts[m].length, T.prompts[m].length, `${lang} prompt count aligned: ${m}`);
   }
